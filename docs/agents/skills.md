@@ -28,30 +28,31 @@ SelectedTextKit 直接从仓库运行共享 Skills，安装内容需要可离线
 
 ## 来源基线：tisfeng/skills
 
-- 核对日期：2026-09-21；来源：`https://github.com/tisfeng/skills`；安装器 `skills@1.5.25`。
-- 采用版本：`v0.6.3`；annotated tag `b3f23c01fea0bfd7457301e1b524e0d0cbd2a54c`（unsigned），
-  peeled commit `a49a909bdf1b19db281f212e32cd1f3af0b54c30`；核验时同时固定 tag 和 peeled
+- 核对日期：2026-12-13；来源：`https://github.com/tisfeng/skills`；安装器 `skills@1.5.25`。
+- 采用版本：`v0.16.0`；annotated tag `994c04525257a709226b2406e2a7bf470b5aa622`（unsigned），
+  peeled commit `284e8a565fa4b9e67a6e5971c335a9501d1446f2`；核验时同时固定 tag 和 peeled
   commit。
-- 采用范围：`code-simplifier`、`git-commit`、`review`、`review-pr`、`submit-pr`、
+- 采用范围：`code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr`、
   `worktree-rebase-merge` 六个完整 Skill 目录，不采用其他上游内容。
 
 ```bash
 npx -y skills@1.5.25 add \
-  https://github.com/tisfeng/skills/tree/v0.6.3 \
-  --skill code-simplifier git-commit review review-pr submit-pr worktree-rebase-merge \
+  https://github.com/tisfeng/skills/tree/v0.16.0 \
+  --skill code-maintenance git-commit review review-pr submit-pr worktree-rebase-merge \
   --agent codex --yes --copy --full-depth
+
+# 从仍安装旧名称的版本升级时执行一次
+npx -y skills@1.5.25 remove code-simplifier --yes
 ```
 
 - 安装器没有 `--cwd` 选项，必须从仓库根目录执行；npm 默认缓存可能包含 root-owned 文件并
   返回 `EPERM`，用独立的 `npm_config_cache` 运行安装器。
-- `skills-lock.json` 的内容哈希为 sha256：把 Skill 目录内全部文件按相对路径排序后拼接路径
+- `skills-lock.json` 的内容哈希为 sha256：把 Skill 目录内全部文件按相对路径用 `localeCompare` 排序后拼接路径
   与内容再哈希。
 - v0.6.3 强制双语提交的本地语言与英文标题分别使用对应语言，并保持相同的 Angular
   type、scope 与 breaking 语义，避免两个区块复用同一英文标题。
-- 上游仓库级格式校验不随安装器复制，升级时另行核对 frontmatter、`agents/openai.yaml` 和
-  相对链接。
-- `code-simplifier` 同时包含 Electron 与 Swift 条件规则，不删减不适用部分，任务中按 Skill
-  路由读取适用内容。
+- 上游仓库级格式校验不随安装器复制，升级时另行核对 frontmatter 和相对链接。
+- `code-maintenance` 默认只读检查近 7 天最多 50 个提交，指定每日巡检时可从上次成功的提交继续。
 - 上游 `.agents/skills/<name> -> ../../skills/<name>` 链接是上游自用的源码发现机制，快照
   继续使用 `--copy --full-depth` 保存完整目录，不引入这些链接。
 - `submit-pr` 需要 Python 3.10 或更高版本；同一任务的 plan 与 apply 使用同一个已核验解释
