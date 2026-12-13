@@ -28,16 +28,16 @@ SelectedTextKit 直接从仓库运行共享 Skills，安装内容需要可离线
 
 ## 来源基线：tisfeng/skills
 
-- 核对日期：2026-12-13；来源：`https://github.com/tisfeng/skills`；安装器 `skills@1.5.25`。
-- 采用版本：`v0.16.0`；annotated tag `994c04525257a709226b2406e2a7bf470b5aa622`（unsigned），
-  peeled commit `284e8a565fa4b9e67a6e5971c335a9501d1446f2`；核验时同时固定 tag 和 peeled
+- 核对日期：2026-12-14；来源：`https://github.com/tisfeng/skills`；安装器 `skills@1.5.25`。
+- 采用版本：`v0.16.1`；annotated tag `afe7b893d7ba839329601f1315c7bb08d3372332`（unsigned），
+  peeled commit `73a4010311cd85c3761ccc188aaa556842cb0aab`；核验时同时固定 tag 和 peeled
   commit。
 - 采用范围：`code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr`、
   `worktree-rebase-merge` 六个完整 Skill 目录，不采用其他上游内容。
 
 ```bash
 npx -y skills@1.5.25 add \
-  https://github.com/tisfeng/skills/tree/v0.16.0 \
+  https://github.com/tisfeng/skills/tree/v0.16.1 \
   --skill code-maintenance git-commit review review-pr submit-pr worktree-rebase-merge \
   --agent codex --yes --copy --full-depth
 
