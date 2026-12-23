@@ -26,6 +26,11 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		038D38132CCBD2A30009E230 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
 		038D38142CCBD2A30009E22E /* SelectedTextKitExample */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = SelectedTextKitExample;
@@ -60,6 +65,7 @@
 		038D38092CCBD2A30009E22E = {
 			isa = PBXGroup;
 			children = (
+				038D38132CCBD2A30009E230 /* Sources */,
 				038D38142CCBD2A30009E22E /* SelectedTextKitExample */,
 				03C727362E69B39E00FEAAA6 /* SelectedTextKitExampleTests */,
 				038D38132CCBD2A30009E22E /* Products */,
@@ -153,7 +159,7 @@
 			mainGroup = 038D38092CCBD2A30009E22E;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				038D384F2CCBD5DA0009E22E /* XCLocalSwiftPackageReference "../SelectedTextKit" */,
+				038D384F2CCBD5DA0009E22E /* XCLocalSwiftPackageReference "." */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 038D38132CCBD2A30009E22E /* Products */;
@@ -494,9 +500,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		038D384F2CCBD5DA0009E22E /* XCLocalSwiftPackageReference "../SelectedTextKit" */ = {
+		038D384F2CCBD5DA0009E22E /* XCLocalSwiftPackageReference "." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../SelectedTextKit;
+			relativePath = .;
 		};
 /* End XCLocalSwiftPackageReference section */
 
