@@ -21,7 +21,7 @@ SelectedTextKit 直接从仓库运行共享 Skills，安装内容需要可离线
 - 普通任务不得修改受管快照或手工调整 hash；只有用户明确要求升级时才使用安装器同步。
 - 不同来源分别同步，并按下方来源基线的版本和命令核验，不递归复制上游工作目录。
 - `fireworks-tech-graph` 保持独立来源；SelectedTextKit 当前没有项目专属 Skill。
-- `.claude/skills` 指向 `.agents/skills`，不是独立副本。
+- 从 `.agents/skills/` 直接加载受管快照，安装或升级时检查并排除额外的平台入口。
 - `.codex/config.toml` 是 SelectedTextKit 项目本地权限配置，不由 Skill lock 管理。
 - 同步后核对来源 tree、目录 hash、lock、项目专属 Skill 和符号链接，并运行风险匹配的静态
   检查与 Skill 测试。

@@ -1,64 +1,42 @@
 # AGENTS.md
 
-SelectedTextKit 是一个 Swift Package，通过 Accessibility、AppleScript、菜单操作和
-键盘快捷键等策略获取 macOS 选中文本。
-
-`AGENTS.md` 维护 Agent 的通用约束和唯一任务路由。现行详细规则位于 `docs/agents/`，每项
-规则只维护一个权威来源。
+SelectedTextKit 是通过 Accessibility、AppleScript、菜单和快捷键获取 macOS 选中文本的 Swift Package。
+本文是 Agent 的唯一任务入口。按任务直接读取所需专题，详细规则只在对应文档维护。
 
 ## 任务模式
 
-### 计划模式
+用户要求方案、分析、解释或评估时只读，不修改文件、Git 或外部服务。混合请求逐项判断授权。
+用户要求修改、修复、更新或实现时按以下顺序执行。
 
-- 用户要求方案、分析、解释或评估时，只读取和检查现状并给出答复，不修改文件、Git 或外部服务。
+1. **执行前**核对范围、禁止项、当前工作树和任务路由。遇到明显冲突说明原因，授权不明的部分保持只读。
+2. **实现与验证**按[构建与测试](docs/agents/build-and-test.md)验证最终改动。
+   涉及用户可见界面或交互时按[界面验证与截图](docs/agents/build-and-test.md#界面验证与截图)实测。
+3. **审查**生产代码、复杂逻辑、跨模块或高风险变更。验证通过后使用 [review](.agents/skills/review/SKILL.md)，
+   修复有效问题后重新验证和复审。纯文档及简单低风险变更可跳过。
+4. **交付**按需收尾计划和历史记录。必要验证和审查通过后用 [git-commit](.agents/skills/git-commit/SKILL.md)
+   创建本地提交。用户禁止提交或没有差异时跳过。
 
-### 执行模式
+## 通用规则
 
-用户要求修改、修复、更新或执行时，按执行前、实现与验证、Review、交付的顺序完成；默认只做本地交付，
-push、Pull Request、发布及其他外部写入必须得到明确授权。
-
-## 始终阅读
-
-- 每个任务先读取当前任务需要的专题规则，先确定请求语义、写入授权和任务模式。
-- 除非用户明确要求其他语言，否则使用简体中文沟通；仓库治理文档、计划、history、参考资料
-  和项目维护的配置使用中文，源码注释使用英文。外部受管快照保留上游原文；代码标识、API
-  名称、命令、路径、品牌名称和固定输出契约保留原文。
-- 再按当前任务读取下方最小必要规则，不通过其他 README 或索引进行二次路由。
+- 用户限定的范围、顺序和禁止项优先。保留无关的已暂存、未暂存及未跟踪变更。
+  合并、push、创建 PR、发布及其他外部写入均需明确授权。
+- 默认用简体中文沟通和维护治理文档，已有公开文档保持原语言，源码注释使用英文。
+  保留标识符、命令、品牌和固定输出原文。文档使用仓库相对路径，不提交本机绝对路径。
+- 历史、设计和参考材料仅在当前任务明确采用时构成约束。普通任务不得改动受管 Skill 或其锁文件。
+- 先报告实际结果，再说明证据、变更范围、未验证项和交付状态。因规则暂停时链接对应条款，
+  区分明确要求与推断。标题、提交和 PR 描述准确说明行为变化。
 
 ## 任务路由
 
-- 构建、测试、工程文件与资源、Xcode 验证：[`build-and-test.md`](docs/agents/build-and-test.md)。
-- 跨语言代码质量、Swift、Objective-C、SwiftUI、API 和本地化：
-  [`coding-guidelines.md`](docs/agents/coding-guidelines.md)。
-- 计划与 history 记录：[`exec-plans/README.md`](docs/exec-plans/README.md) 与
-  [`histories/README.md`](docs/histories/README.md)。
-- 参考资料与外部证据：[`references/README.md`](docs/references/README.md)。
-- 外部 Skills 和同步边界：[`skills.md`](docs/agents/skills.md)。
-- 产品代码、跨功能行为或模块边界：`docs/architecture/overview.md`。
-- 公共使用或贡献者文档：根目录 `README.md`。
-- 具体 Skill：执行前读取 `.agents/skills/<skill>/SKILL.md`。
-- 创建 GitHub PR：`.agents/skills/submit-pr/SKILL.md`。
-- OpenAI API、ChatGPT Apps SDK、Codex 或相关开发工具：优先使用 OpenAI 开发者文档
-  MCP server；不可用时访问官方文档网页，并说明实际来源。
-- 应用内置 Agent 文档、运行时资源或后端契约：读取其自身权威来源。
-
-## Review 路由
-
-- 本地任务、工作树、提交/range、文件或模块审查：`.agents/skills/review/SKILL.md`。
-- GitHub PR review：`.agents/skills/review-pr/SKILL.md`；默认不授权产品修复、发布评论、
-  approve、关闭 PR 或 push。
-
-## 回复与交付表达
-
-- 先说明真实结果，再给必要证据、修改范围、已执行/未执行验证和外部交付状态；只有需要用户
-  决策时才提出问题。
-- 因规则暂停或留下未完成工作时，链接实际权威条款，区分明确要求与 Agent 推断，不重复询问
-  已有授权。
-- 不从材料复制无关要求，不把计划写成完成结果，也不把静态检查写成构建或运行测试。标题、
-  提交信息和 PR 描述优先表达实际新增、修复、保留或验证的行为。
-
-## 维护约束
-
-- 保留工作树中与当前任务无关的 staged、unstaged 和 untracked 变更。
-- `skills-lock.json` 管理外部受管 Skill 快照；普通项目任务不得直接修改，项目专属例外和同步边界见
-  [`docs/agents/skills.md`](docs/agents/skills.md)。
+- 构建、测试、工程资源、问题复现与界面验收见[构建与测试](docs/agents/build-and-test.md)。
+- Swift、API、界面实现和本地化见[编码规范](docs/agents/coding-guidelines.md)。
+- 产品代码及模块边界见[架构总览](docs/architecture/overview.md)，长期设计决策见[设计文档](docs/design-docs/README.md)。
+- 多阶段工作见[执行计划](docs/exec-plans/README.md)，重大决策、复杂排障、跨模块大改动或用户要求记录时
+  见[任务历史](docs/histories/README.md)。
+- 外部证据见[参考资料](docs/references/README.md)，公共用法和贡献说明见 [README](README.md)。
+- 外部 Skill 与同步见[资产规则](docs/agents/skills.md)。使用具体 Skill 前读取其 `.agents/skills/<name>/SKILL.md`。
+- 分支命名见[分支规范](.agents/skills/git-commit/references/branch-naming.md)。
+- 本地工作树、提交、范围、文件或模块审查使用 [review](.agents/skills/review/SKILL.md)。
+  GitHub PR 审查使用 [review-pr](.agents/skills/review-pr/SKILL.md)，默认不含修复、评论、批准、关闭或推送。
+  创建或更新 PR 使用 [submit-pr](.agents/skills/submit-pr/SKILL.md)。
+- OpenAI 开发工具优先查开发者文档 MCP，不可用时查官方网页并注明来源。运行时资源或外部契约以各自权威来源为准。

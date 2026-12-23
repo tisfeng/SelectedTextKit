@@ -21,7 +21,7 @@
 - 受阻操作及原因（如有）：
 - 目标结果：
 - 允许修改路径：
-- 同任务 history：`docs/histories/YYYY-MM/YYYY-MM-DD-<slug>.md`
+- 同任务 history（按需）：`docs/histories/YYYY-MM/YYYY-MM-DD-<slug>.md`
 - 禁止动作：
 - 预期交付物：
 - 验收标准：
