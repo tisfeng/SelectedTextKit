@@ -28,30 +28,31 @@ SelectedTextKit 直接从仓库运行共享 Skills，安装内容需要可离线
 
 ## 来源基线：tisfeng/skills
 
-- 核对日期：2026-09-21；来源：`https://github.com/tisfeng/skills`；安装器 `skills@1.5.25`。
-- 采用版本：`v0.6.3`；annotated tag `b3f23c01fea0bfd7457301e1b524e0d0cbd2a54c`（unsigned），
-  peeled commit `a49a909bdf1b19db281f212e32cd1f3af0b54c30`；核验时同时固定 tag 和 peeled
+- 核对日期：2026-12-28；来源：[tisfeng/skills](https://github.com/tisfeng/skills/releases/tag/v0.21.1)；
+  安装器 `skills@1.5.25`。
+- 采用版本：`v0.21.1`；annotated tag `71b644e9b098fc959e0f18ff9ef7c000d97f02ae`（unsigned），
+  peeled commit `1fea340c6a6745bda27d8191b021a84e61215850`；核验时同时固定 tag 和 peeled
   commit。
-- 采用范围：`code-simplifier`、`git-commit`、`review`、`review-pr`、`submit-pr`、
+- 采用范围：`code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr`、
   `worktree-rebase-merge` 六个完整 Skill 目录，不采用其他上游内容。
 
 ```bash
 npx -y skills@1.5.25 add \
-  https://github.com/tisfeng/skills/tree/v0.6.3 \
-  --skill code-simplifier git-commit review review-pr submit-pr worktree-rebase-merge \
+  https://github.com/tisfeng/skills/tree/v0.21.1 \
+  --skill code-maintenance git-commit review review-pr submit-pr worktree-rebase-merge \
   --agent codex --yes --copy --full-depth
 ```
 
 - 安装器没有 `--cwd` 选项，必须从仓库根目录执行；npm 默认缓存可能包含 root-owned 文件并
   返回 `EPERM`，用独立的 `npm_config_cache` 运行安装器。
-- `skills-lock.json` 的内容哈希为 sha256：把 Skill 目录内全部文件按相对路径排序后拼接路径
-  与内容再哈希。
-- v0.6.3 强制双语提交的本地语言与英文标题分别使用对应语言，并保持相同的 Angular
-  type、scope 与 breaking 语义，避免两个区块复用同一英文标题。
-- 上游仓库级格式校验不随安装器复制，升级时另行核对 frontmatter、`agents/openai.yaml` 和
-  相对链接。
-- `code-simplifier` 同时包含 Electron 与 Swift 条件规则，不删减不适用部分，任务中按 Skill
-  路由读取适用内容。
+- 重算 `skills-lock.json` 的 SHA-256 时跳过 `.git` 和 `node_modules` 目录，按安装器的
+  JavaScript `localeCompare` 对相对路径排序，依次写入路径和文件内容。
+- 从旧版本迁移时按[上游迁移说明](https://github.com/tisfeng/skills/blob/v0.21.1/release/changelog/0.10.0.md)
+  安装 `code-maintenance` 后，若仍有旧条目，运行
+  `npx -y skills@1.5.25 remove code-simplifier --yes`，核对旧目录和锁条目均已移除。
+- 在固定提交的上游仓库运行 `python3.12 scripts/validate-skills.py` 检查 frontmatter 和相对链接。
+  此版本不含 `agents/openai.yaml`，不保留旧副本。核对
+  [PR 模板](../../.agents/skills/submit-pr/assets/pull_request_template.md)与上游一致。
 - 上游 `.agents/skills/<name> -> ../../skills/<name>` 链接是上游自用的源码发现机制，快照
   继续使用 `--copy --full-depth` 保存完整目录，不引入这些链接。
 - `submit-pr` 需要 Python 3.10 或更高版本；同一任务的 plan 与 apply 使用同一个已核验解释
