@@ -24,10 +24,11 @@ def make_pr(*, head: str = "head-1", base_oid: str = "base-1", threads: list[dic
         "id": "PR_1", "number": 42, "url": "https://github.com/o/r/pull/42", "title": "fix: test", "body": body,
         "state": "OPEN", "isDraft": False, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "updatedAt": "2026-12-07T00:00:00Z",
         "author": {"login": "alice"}, "baseRefName": "main", "baseRefOid": base_oid, "headRefName": "fix/t", "headRefOid": head,
+        "baseRef": {"prefix": "refs/heads/", "name": "main", "target": {"oid": base_oid}},
         "isCrossRepository": False, "headRepository": {"name": "r", "nameWithOwner": "o/r"}, "headRepositoryOwner": {"login": "o"},
         "files": {"nodes": [{"path": "a.py", "additions": 1, "deletions": 0, "changeType": "MODIFIED"}], "pageInfo": {"hasNextPage": files_next, "endCursor": "f1" if files_next else None}},
-        "commits": {"nodes": [{"commit": {"oid": head, "messageHeadline": "fix"}}], "pageInfo": NO_NEXT},
-        "closingIssuesReferences": {"nodes": closing or [], "pageInfo": NO_NEXT},
+        "commits": {"totalCount": 1, "nodes": [{"commit": {"oid": head, "message": "fix", "messageHeadline": "fix"}}], "pageInfo": NO_NEXT},
+        "closingIssuesReferences": {"totalCount": len(closing or []), "nodes": closing or [], "pageInfo": NO_NEXT},
         "comments": {"nodes": [], "pageInfo": NO_NEXT},
         "reviews": {"nodes": [], "pageInfo": NO_NEXT},
         "reviewThreads": {"nodes": threads or [], "pageInfo": {"hasNextPage": threads_next, "endCursor": "t1" if threads_next else None}},
@@ -49,6 +50,76 @@ def make_thread(tid: str, *, resolved: bool = False, next_comments: bool = False
 
 
 class PRReviewAPITests(unittest.TestCase):
+    def test_closure_candidates_and_examples(self) -> None:
+        text = ("Refs #1, Related to #2, prefixes #3, closedown #4, fix #5abc, fix https://example.com/a/b/issues/6\n"
+                "Closes: #7, Fixes GH-8, resolve：#9, Closes [#10](url), close#11, FIXED X/Y#12\n"
+                "Resolved\n https://github.com/o/p/issues/13/\n"
+                "`fix #14` resolves #15\n> closed #16\n~~~md\nfix #17\n~~~\n<!--\nclose #18\n--> fix #19\nCloses\u3000#20 Fixes\u00a0GH-21")
+        hits = api.scan_closures(text, "o/r")
+        self.assertEqual([h["number"] for h in hits], list(range(7, 22)))
+        self.assertEqual([h["number"] for h in hits if h["example"]], [14, 16, 17, 18])
+        self.assertEqual([(h["repo"], h["line"]) for h in hits[5:7]], [("X/Y", 2), ("o/p", 3)])
+
+    def test_commit_pages_and_read_only_closure_evidence(self) -> None:
+        first = make_pr()
+        pr = first["repository"]["pullRequest"]
+        pr["title"] = "Fix #22"
+        pr["commits"] = {
+            "nodes": [{"commit": {"oid": str(i), "messageHeadline": "subject", "message": "subject"}} for i in range(100)],
+            "totalCount": 101, "pageInfo": {"hasNextPage": True, "endCursor": "next"},
+        }
+        last = {"oid": "head-1", "messageHeadline": "subject", "message": "subject\nprivate details\nCloses x/y#42"}
+        page = {"headRefOid": "head-1", "commits": {"nodes": [{"commit": last}], "pageInfo": NO_NEXT}}
+
+        def read(query: str, **variables: object) -> dict:
+            self.assertTrue(query.startswith("query"))
+            if "issueOrPullRequest" in query:
+                return {"repository": {"issueOrPullRequest": None}}
+            self.assertIn("oid messageHeadline message", query)
+            if variables.get("cursor") == "next":
+                return {"repository": {"pullRequest": page}}
+            return first
+
+        with patch.object(api, "graphql", side_effect=read):
+            snap = api.collect_snapshot("o/r", 42, [], [])
+        evidence = snap["summary"]["issue_closure"]
+        self.assertEqual(evidence["coverage"], "complete")
+        self.assertEqual(len(snap["pr"]["commits"]), 101)
+        self.assertNotIn("private details", json.dumps(snap))
+        title, commit = evidence["matches"]
+        self.assertEqual(title["source"], "title")
+        self.assertEqual((commit["source"], commit["sha"], commit["line"], commit["repo"]), ("commit", "head-1", 3, "x/y"))
+
+    def test_refresh_body_only_legacy_and_missing_evidence(self) -> None:
+        with patch.object(api, "graphql", return_value=make_pr()):
+            original = api.collect_snapshot("o/r", 42, [], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "snapshot.json"
+            args = api.argparse.Namespace(snapshot=str(path))
+            path.write_text(json.dumps(original))
+            with patch.object(api, "graphql", return_value=make_pr(body="details\nFix GH-4")):
+                changed = api.refresh_snapshot(args)
+            self.assertEqual(changed["changed_fields"], ["pr"])
+            self.assertEqual(changed["summary"]["issue_closure"]["matches"][0]["source"], "body")
+
+            original["summary"].pop("issue_closure")
+            original["fingerprints"]["pr"] = api.sha256_json(original["pr"])
+            path.write_text(json.dumps(original))
+            with patch.object(api, "graphql", return_value=make_pr()):
+                self.assertEqual(api.refresh_snapshot(args)["changed_fields"], ["pr"])
+
+            for field in ("commits", "closingIssuesReferences"):
+                data = make_pr()
+                data["repository"]["pullRequest"][field]["totalCount"] += 1
+                with patch.object(api, "graphql", return_value=data):
+                    result = api.refresh_snapshot(args)
+                self.assertIn("issue_closure", result["unchecked_fields"])
+                self.assertFalse(result["full_check"] or result["unchanged"])
+            data = make_pr()
+            data["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"].pop("message")
+            with patch.object(api, "graphql", return_value=data):
+                self.assertEqual(api.refresh_snapshot(args)["summary"]["issue_closure"]["gaps"][0]["sha"], "head-1")
+
     def test_mentions_adjacent_to_chinese_and_numeric_colours(self) -> None:
         text = "解决#123问题，颜色 #123456，color: #333; a/color#123; see https://github.com/x/y/issues/42/ and #654321"
         self.assertEqual(api.find_mentioned_issues(text, "o/r"), [("a/color", 123), ("o/r", 123), ("o/r", 654321), ("x/y", 42)])
@@ -75,12 +146,38 @@ class PRReviewAPITests(unittest.TestCase):
         self.assertEqual(snap["summary"]["checks"], {"total": 2, "buckets": {"fail": 1, "pass": 1}})
         self.assertEqual(snap["summary"]["truncated"], {"files": True, "commits": False})
         self.assertEqual({i["number"] for i in snap["context"]["issues"]}, {10, 11})
+        self.assertEqual(snap["summary"]["issue_closure"]["closingIssuesReferences"][0]["number"], 10)
         self.assertEqual(len(snap["threads"]["threads"][0]["comments"]), 2)
 
         # Null continuation page must fail rather than silently truncate.
         def null_page(q: str, **v: object) -> dict:
             return make_pr(checks_next=True) if "closingIssuesReferences" in q else {"repository": {"pullRequest": {"headRefOid": "head-1", "headRollup": {"nodes": [{"commit": {"oid": "head-1", "statusCheckRollup": None}}]}}}}
         with patch.object(api, "graphql", side_effect=null_page), self.assertRaisesRegex(api.ReviewAPIError, "Incomplete statusCheckRollup"):
+            api.collect_snapshot("o/r", 42, [], [])
+
+    def test_refresh_tracks_branch_even_when_pr_metadata_lags(self) -> None:
+        def collect_data(tip: str, name: str = "main") -> dict:
+            data = make_pr()
+            pr = data["repository"]["pullRequest"]
+            pr["baseRefName"] = pr["baseRef"]["name"] = name
+            pr["baseRef"]["target"]["oid"] = tip
+            return data
+
+        with patch.object(api, "graphql", return_value=collect_data("base-2")):
+            initial = api.collect_snapshot("o/r", 42, [], [])
+        self.assertEqual((initial["baseRefOid"], initial["prBaseRefOid"], initial["pr"]["baseRefOid"]),
+                         ("base-2", "base-1", "base-1"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "snapshot.json"
+            path.write_text(json.dumps(initial))
+            for tip, name, changed in [("base-2", "main", []), ("base-3", "main", ["base"]), ("base-2", "dev", ["base", "pr"])]:
+                with patch.object(api, "graphql", return_value=collect_data(tip, name)):
+                    result = api.refresh_snapshot(api.argparse.Namespace(snapshot=str(path)))
+                self.assertEqual(result["changed_fields"], changed)
+                self.assertEqual(result["baseRefOid"], tip)
+        missing = make_pr()
+        missing["repository"]["pullRequest"]["baseRef"] = None
+        with patch.object(api, "graphql", return_value=missing), self.assertRaisesRegex(api.ReviewAPIError, "live base"):
             api.collect_snapshot("o/r", 42, [], [])
 
     def test_refresh_snapshot_drift_and_partial_args_guard(self) -> None:

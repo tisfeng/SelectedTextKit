@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fast, single-query GitHub PR review collector, refresher, and batched thread applier."""
+"""Paginated GitHub PR review collector, refresher, and batched thread applier."""
 
 from __future__ import annotations
 
@@ -10,12 +10,16 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 from typing import Any
 from urllib.parse import urlparse
 
 
+# Also support consumers loading this script by file path outside sys.path.
+scan_closures = runpy.run_path(str(Path(__file__).with_name("issue_closure.py")))["scan"]
+COMMIT_FIELDS = "commit { oid messageHeadline message }"
 REPO_RE = r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*"
 ISSUE_REF_RE = re.compile(
     rf"https://github\.com/{REPO_RE}/issues/[1-9]\d*/?(?:#issuecomment-\d+)?(?![\w/])"
@@ -33,11 +37,12 @@ COLLECT_QUERY = f"""query($owner:String!,$name:String!,$number:Int!){{
       id number url title body state isDraft mergeable mergeStateStatus updatedAt
       author {{ login }}
       baseRefName baseRefOid headRefName headRefOid isCrossRepository
+      baseRef {{ name prefix target {{ oid }} }}
       headRepository {{ name nameWithOwner }}
       headRepositoryOwner {{ login }}
       files(first:100){{ nodes {{ path additions deletions changeType }} {PAGE_INFO} }}
-      commits(first:100){{ nodes {{ commit {{ oid messageHeadline }} }} {PAGE_INFO} }}
-      closingIssuesReferences(first:50){{
+      commits(first:100){{ totalCount nodes {{ {COMMIT_FIELDS} }} {PAGE_INFO} }}
+      closingIssuesReferences(first:50){{ totalCount
         nodes {{ {ISSUE_FIELDS} repository {{ nameWithOwner }} comments {{ totalCount }} }}
         {PAGE_INFO}
       }}
@@ -275,10 +280,19 @@ def paginate_pr_connection(
     owner: str, name: str, number: int, head_oid: str,
     field: str, selection: str, conn: dict[str, Any] | None, page_size: int = 100,
 ) -> list[dict[str, Any]]:
-    current = conn or {}
-    nodes = list(current.get("nodes") or [])
+    current = conn
+    nodes = []
     seen: set[str] = set()
-    while (cursor := next_cursor(current, seen)) is not None:
+    while True:
+        if (not isinstance(current, dict) or not isinstance(current.get("nodes"), list)
+                or not isinstance(current.get("pageInfo"), dict)
+                or not isinstance(current["pageInfo"].get("hasNextPage"), bool)
+                or not all(isinstance(node, dict) for node in current["nodes"])):
+            raise ReviewAPIError(f"Incomplete {field} pagination response; collect again")
+        nodes.extend(current["nodes"])
+        cursor = next_cursor(current, seen)
+        if cursor is None:
+            return nodes
         query = (
             f"query($owner:String!,$name:String!,$number:Int!,$cursor:String){{"
             f"repository(owner:$owner,name:$name){{pullRequest(number:$number){{"
@@ -288,12 +302,37 @@ def paginate_pr_connection(
         page_pr = graphql(query, owner=owner, name=name, number=number, cursor=cursor)["repository"]["pullRequest"]
         if page_pr["headRefOid"] != head_oid:
             raise ReviewAPIError(f"PR head changed during {field} pagination; collect again")
-        next_conn = page_pr.get(field)
-        if not isinstance(next_conn, dict) or not isinstance(next_conn.get("pageInfo"), dict):
-            raise ReviewAPIError(f"Incomplete {field} pagination response; collect again")
-        current = next_conn
-        nodes.extend(current.get("nodes") or [])
-    return nodes
+        current = page_pr.get(field)
+
+
+def closure_evidence(repo: str, pr: dict, commits: list[dict], closing: list[dict]) -> dict:
+    """Keep matches and coverage, never the full commit messages."""
+    gaps = []
+    matches = []
+    for field, ids in (("commits", [c["oid"] for c in commits]),
+                       ("closingIssuesReferences", [i["id"] for i in closing])):
+        if len(ids) != pr[field].get("totalCount") or len(set(ids)) != len(ids) or not all(ids):
+            gaps.append({"source": field, "reason": "count_or_identity_mismatch"})
+
+    def inspect(source: str, text: str | None, **location: str) -> None:
+        if not isinstance(text, str):
+            gaps.append({"source": source, "reason": "missing_text", **location})
+            return
+        for hit in scan_closures(text, repo):
+            matches.append({"source": source, **location, **hit})
+
+    inspect("title", pr.get("title"))
+    inspect("body", pr.get("body"))
+    for commit in commits:
+        inspect("commit", commit.get("message"), sha=commit["oid"])
+    return {
+        "coverage": "partial" if gaps else "complete", "gaps": gaps,
+        "commit_count": len(commits), "matches": matches,
+        "closingIssuesReferences": [
+            {"repo": node["repository"]["nameWithOwner"], "number": node["number"], "url": node["url"]}
+            for node in closing
+        ],
+    }
 
 
 def paginate_thread_comments(thread: dict[str, Any]) -> dict[str, Any]:
@@ -312,6 +351,10 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
     if not isinstance(pr, dict):
         raise ReviewAPIError(f"Pull request {repo}#{number} not found")
     head_oid = pr["headRefOid"]
+    ref = pr.pop("baseRef", None) or {}
+    base_tip = (ref.get("target") or {}).get("oid")
+    if ref.get("prefix") != "refs/heads/" or ref.get("name") != pr["baseRefName"] or not base_tip:
+        raise ReviewAPIError(f"Cannot verify live base branch {repo}:{pr['baseRefName']}")
 
     # Paginate reviewThreads and other review-critical connections only when >1 page.
     raw_threads = paginate_pr_connection(
@@ -319,6 +362,9 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
         f"{THREAD_FIELDS} comments(first:100){{ nodes{{{COMMENT_FIELDS}}} {PAGE_INFO} }}",
         pr.pop("reviewThreads"),
     )
+    commits = [node["commit"] for node in paginate_pr_connection(
+        owner, name, number, head_oid, "commits", COMMIT_FIELDS, pr.get("commits"),
+    )]
     closing_nodes = paginate_pr_connection(
         owner, name, number, head_oid, "closingIssuesReferences",
         f"{ISSUE_FIELDS} repository {{ nameWithOwner }} comments {{ totalCount }}",
@@ -347,13 +393,13 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
     pr.pop("headRollup", None)
 
     files_truncated = bool(((pr.get("files") or {}).get("pageInfo") or {}).get("hasNextPage"))
-    commits_truncated = bool(((pr.get("commits") or {}).get("pageInfo") or {}).get("hasNextPage"))
+    closure = closure_evidence(repo, pr, commits, closing_nodes)
 
     # Flatten PR connections for clean JSON output.
     pr_clean = {
         **pr,
         "files": (pr.get("files") or {}).get("nodes") or [],
-        "commits": [c["commit"] for c in ((pr.get("commits") or {}).get("nodes") or [])],
+        "commits": [{"oid": c["oid"], "messageHeadline": c["messageHeadline"]} for c in commits],
         "comments": pr_comments,
         "reviews": pr_reviews,
         "closingIssuesReferences": [{"id": n["id"], "number": n["number"], "url": n["url"]} for n in closing_nodes],
@@ -408,7 +454,7 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
     context = {"issues": issues}
     threads_payload = {"headRefOid": head_oid, "state": pr["state"], "threads": threads}
     fingerprints = {
-        "pr": sha256_json(pr_clean),
+        "pr": sha256_json({"pr": pr_clean, "issue_closure": closure}),
         "context": sha256_json([{k: v for k, v in i.items() if k != "diagnostic"} for i in issues]),
         "threads": sha256_json(sorted(threads, key=lambda x: x["id"])),
         "checks": sha256_json(sorted(checks["items"], key=sha256_json)),
@@ -423,7 +469,8 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
             "outdated": sum(t["isOutdated"] for t in threads),
         },
         "checks": checks["summary"],
-        "truncated": {"files": files_truncated, "commits": commits_truncated},
+        "issue_closure": closure,
+        "truncated": {"files": files_truncated, "commits": any(g["source"] == "commits" for g in closure["gaps"])},
     }
     return {
         "schema_version": 2,
@@ -432,7 +479,9 @@ def collect_snapshot(repo: str, number: int, issue_refs: list[str], discussion_r
         "number": number,
         "headRefOid": head_oid,
         "baseRefName": pr["baseRefName"],
-        "baseRefOid": pr["baseRefOid"],
+        # Existing callers pass the top-level value to --expected-base-sha.
+        "baseRefOid": base_tip,
+        "prBaseRefOid": pr["baseRefOid"],
         "updatedAt": pr["updatedAt"],
         "state": pr["state"],
         "mergeStateStatus": pr["mergeStateStatus"],
@@ -461,6 +510,7 @@ def refresh_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     issue_comments = list(getattr(args, "issue_comments", None) or [])
 
     snapshot_path = getattr(args, "snapshot", None)
+    expected_branch = None
     if snapshot_path:
         base_snap = json.loads(Path(snapshot_path).read_text(encoding="utf-8"))
         if not isinstance(base_snap, dict) or not isinstance(base_snap.get("fingerprints"), dict):
@@ -469,6 +519,7 @@ def refresh_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         pr_num = pr_num if pr_num is not None else base_snap.get("number")
         expected_head = expected_head or base_snap.get("headRefOid")
         expected_base_sha = expected_base_sha or base_snap.get("baseRefOid")
+        expected_branch = base_snap.get("baseRefName")
         snap_fps = base_snap["fingerprints"]
         for sec in expected:
             expected[sec] = expected[sec] or snap_fps.get(sec)
@@ -485,7 +536,7 @@ def refresh_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     if snap["headRefOid"] != expected_head:
         changed.append("head")
     if expected_base_sha:
-        if snap["baseRefOid"] != expected_base_sha:
+        if snap["baseRefOid"] != expected_base_sha or (expected_branch and snap["baseRefName"] != expected_branch):
             changed.append("base")
     else:
         unchecked.append("base")
@@ -496,9 +547,12 @@ def refresh_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         else:
             unchecked.append(sec)
 
+    if snap["summary"]["issue_closure"]["gaps"]:
+        unchecked.append("issue_closure")
+
     out: dict[str, Any] = {
         key: snap[key]
-        for key in ("schema_version", "repo", "number", "headRefOid", "baseRefName", "baseRefOid", "updatedAt", "state", "mergeStateStatus", "inputs", "fingerprints", "summary")
+        for key in ("schema_version", "repo", "number", "headRefOid", "baseRefName", "baseRefOid", "prBaseRefOid", "updatedAt", "state", "mergeStateStatus", "inputs", "fingerprints", "summary")
     }
     out.update(
         mode="refresh",
@@ -663,7 +717,7 @@ def emit_output(payload: Any, out_file: str | None) -> None:
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         compact = {
             k: payload[k]
-            for k in ("schema_version", "mode", "repo", "number", "headRefOid", "baseRefName", "baseRefOid", "updatedAt", "state", "fingerprints", "summary", "unchanged", "full_check", "changed_fields", "unchecked_fields")
+            for k in ("schema_version", "mode", "repo", "number", "headRefOid", "baseRefName", "baseRefOid", "prBaseRefOid", "updatedAt", "state", "fingerprints", "summary", "unchanged", "full_check", "changed_fields", "unchecked_fields")
             if k in payload
         }
         compact["out_file"] = str(path.resolve())
