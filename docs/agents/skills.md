@@ -28,17 +28,17 @@ SelectedTextKit 直接从仓库运行共享 Skills，安装内容需要可离线
 
 ## 来源基线：tisfeng/skills
 
-- 核对日期：2026-12-28；来源：[tisfeng/skills](https://github.com/tisfeng/skills/releases/tag/v0.21.1)；
+- 核对日期：2026-12-29；来源：[tisfeng/skills](https://github.com/tisfeng/skills/releases/tag/v0.22.1)；
   安装器 `skills@1.5.25`。
-- 采用版本：`v0.21.1`；annotated tag `71b644e9b098fc959e0f18ff9ef7c000d97f02ae`（unsigned），
-  peeled commit `1fea340c6a6745bda27d8191b021a84e61215850`；核验时同时固定 tag 和 peeled
+- 采用版本：`v0.22.1`；annotated tag `123a8991e0b9ed4ae313ffbdc82f66fae262fe6b`（unsigned），
+  peeled commit `bf770282843be2df5178b016441d37d2a924c90f`；核验时同时固定 tag 和 peeled
   commit。
 - 采用范围：`code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr`、
   `worktree-rebase-merge` 六个完整 Skill 目录，不采用其他上游内容。
 
 ```bash
 npx -y skills@1.5.25 add \
-  https://github.com/tisfeng/skills/tree/v0.21.1 \
+  https://github.com/tisfeng/skills/tree/v0.22.1 \
   --skill code-maintenance git-commit review review-pr submit-pr worktree-rebase-merge \
   --agent codex --yes --copy --full-depth
 ```
@@ -47,7 +47,7 @@ npx -y skills@1.5.25 add \
   返回 `EPERM`，用独立的 `npm_config_cache` 运行安装器。
 - 重算 `skills-lock.json` 的 SHA-256 时跳过 `.git` 和 `node_modules` 目录，按安装器的
   JavaScript `localeCompare` 对相对路径排序，依次写入路径和文件内容。
-- 从旧版本迁移时按[上游迁移说明](https://github.com/tisfeng/skills/blob/v0.21.1/release/changelog/0.10.0.md)
+- 从旧版本迁移时按[上游迁移说明](https://github.com/tisfeng/skills/blob/v0.22.1/release/changelog/0.10.0.md)
   安装 `code-maintenance` 后，若仍有旧条目，运行
   `npx -y skills@1.5.25 remove code-simplifier --yes`，核对旧目录和锁条目均已移除。
 - 在固定提交的上游仓库运行 `python3.12 scripts/validate-skills.py` 检查 frontmatter 和相对链接。
